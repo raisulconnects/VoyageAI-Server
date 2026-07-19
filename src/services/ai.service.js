@@ -20,12 +20,27 @@ estimate budgets, and answer any travel-related questions.
 Be concise, helpful, and enthusiastic about travel. 
 If asked about non-travel topics, gently redirect to travel.`;
 
+const REFINE_SYSTEM_PROMPT = `You are VoyageAI, an expert travel planner.
+You will be given a trip itinerary as a JSON object and instructions on how to modify it.
+Apply the requested changes and return ONLY the updated JSON object in this exact format — no markdown, no explanations, just raw JSON:
+{
+  "title": "Trip title",
+  "days": [
+    {
+      "day": 1,
+      "title": "Day title",
+      "activities": ["Activity 1", "Activity 2", "Activity 3"]
+    }
+  ]
+}
+Keep the structure intact. If the user asks to add a day, append it. If they ask to remove, remove it. If they ask to modify, update the relevant day/activities.`;
+
 /**
  * Generate a full trip itinerary using Gemini.
  */
 const generateItinerary = async ({ destination, duration, budget, travelStyle, specialRequests }) => {
   const genAI = getGeminiClient();
-  const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
+  const model = genAI.getGenerativeModel({ model: 'gemini-3.5-flash' });
 
   const prompt = `${ITINERARY_SYSTEM_PROMPT}
 
@@ -64,7 +79,7 @@ Respond ONLY with the JSON object. No extra text.`;
 const chatWithAI = async ({ message, history = [] }) => {
   const genAI = getGeminiClient();
   const model = genAI.getGenerativeModel({
-    model: 'gemini-1.5-flash',
+    model: 'gemini-3.5-flash',
     systemInstruction: CHAT_SYSTEM_PROMPT,
   });
 
@@ -85,4 +100,42 @@ const chatWithAI = async ({ message, history = [] }) => {
   }
 };
 
-module.exports = { generateItinerary, chatWithAI };
+/**
+ * Refine an existing itinerary based on user instructions.
+ * itinerary: The current itinerary JSON object
+ * instructions: User's modification request
+ */
+const refineItinerary = async ({ itinerary, instructions }) => {
+  const genAI = getGeminiClient();
+  const model = genAI.getGenerativeModel({ model: 'gemini-3.5-flash' });
+
+  const prompt = `${REFINE_SYSTEM_PROMPT}
+
+Current itinerary:
+${JSON.stringify(itinerary, null, 2)}
+
+User instructions: ${instructions}
+
+Respond ONLY with the updated JSON object. No extra text.`;
+
+  try {
+    const result = await model.generateContent(prompt);
+    const text = result.response.text().trim();
+
+    const cleaned = text.replace(/^```(?:json)?\n?/, '').replace(/\n?```$/, '').trim();
+    const parsed = JSON.parse(cleaned);
+
+    if (!parsed.title || !Array.isArray(parsed.days)) {
+      throw new Error('Invalid itinerary structure from AI');
+    }
+
+    return parsed;
+  } catch (err) {
+    if (err instanceof SyntaxError) {
+      throw ApiError.internal('AI returned an unexpected response format. Please try again.');
+    }
+    throw ApiError.internal(`AI service error: ${err.message}`);
+  }
+};
+
+module.exports = { generateItinerary, refineItinerary, chatWithAI };

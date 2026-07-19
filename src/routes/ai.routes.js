@@ -21,6 +21,17 @@ router.post(
   aiController.generatePlan
 );
 
+// POST /api/ai/refine
+router.post(
+  '/refine',
+  [
+    body('itinerary').isObject().withMessage('Itinerary must be an object'),
+    body('instructions').trim().notEmpty().withMessage('Instructions are required'),
+  ],
+  validate,
+  aiController.refinePlan
+);
+
 // POST /api/ai/chat
 router.post(
   '/chat',

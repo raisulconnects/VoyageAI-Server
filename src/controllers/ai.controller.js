@@ -27,4 +27,14 @@ const chat = async (req, res, next) => {
   }
 };
 
-module.exports = { generatePlan, chat };
+const refinePlan = async (req, res, next) => {
+  try {
+    const { itinerary, instructions } = req.body;
+    const refined = await aiService.refineItinerary({ itinerary, instructions });
+    return success(res, refined, 'Itinerary refined successfully');
+  } catch (err) {
+    next(err);
+  }
+};
+
+module.exports = { generatePlan, refinePlan, chat };

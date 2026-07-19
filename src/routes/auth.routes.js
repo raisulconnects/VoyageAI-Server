@@ -32,6 +32,9 @@ router.post(
 // GET /api/auth/me
 router.get('/me', verifyToken, authController.getMe);
 
+// POST /api/auth/logout
+router.post('/logout', authController.logout);
+
 // PATCH /api/auth/profile
 router.patch(
   '/profile',

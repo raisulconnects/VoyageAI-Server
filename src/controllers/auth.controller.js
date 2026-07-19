@@ -30,4 +30,14 @@ const getMe = async (req, res, next) => {
   }
 };
 
-module.exports = { register, login, getMe };
+const updateProfile = async (req, res, next) => {
+  try {
+    const { name, email, bio } = req.body;
+    const user = await authService.updateProfile(req.user._id, { name, email, bio });
+    return success(res, user, 'Profile updated successfully');
+  } catch (err) {
+    next(err);
+  }
+};
+
+module.exports = { register, login, getMe, updateProfile };

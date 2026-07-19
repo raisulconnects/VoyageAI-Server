@@ -1,4 +1,27 @@
 const Trip = require('../models/Trip');
+const Destination = require('../models/Destination');
+const User = require('../models/User');
+
+const getGlobalStats = async () => {
+  const [totalDestinations, totalUsers, avgRatingResult] = await Promise.all([
+    Destination.countDocuments(),
+    User.countDocuments(),
+    Destination.aggregate([
+      { $group: { _id: null, avgRating: { $avg: '$rating' }, totalReviews: { $sum: '$reviews' } } },
+    ]),
+  ]);
+
+  const { avgRating = 0, totalReviews = 0 } = avgRatingResult[0] || {};
+  const totalTrips = await Trip.countDocuments();
+
+  return {
+    totalDestinations,
+    totalUsers,
+    totalTrips,
+    averageRating: Math.round(avgRating * 10) / 10,
+    totalReviews,
+  };
+};
 
 const getStats = async (userId) => {
   const allTrips = await Trip.find({ user: userId });
@@ -34,4 +57,4 @@ const getStats = async (userId) => {
   };
 };
 
-module.exports = { getStats };
+module.exports = { getGlobalStats, getStats };

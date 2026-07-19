@@ -51,4 +51,22 @@ const getMe = async (userId) => {
   return formatUser(user);
 };
 
-module.exports = { register, login, getMe };
+const updateProfile = async (userId, data) => {
+  const user = await User.findById(userId);
+  if (!user) throw ApiError.notFound('User not found');
+
+  if (data.name) user.name = data.name;
+  if (data.email) {
+    const existing = await User.findOne({ email: data.email });
+    if (existing && existing._id.toString() !== userId.toString()) {
+      throw ApiError.badRequest('Email already in use');
+    }
+    user.email = data.email;
+  }
+  if (data.bio !== undefined) user.bio = data.bio;
+
+  await user.save();
+  return formatUser(user);
+};
+
+module.exports = { register, login, getMe, updateProfile };

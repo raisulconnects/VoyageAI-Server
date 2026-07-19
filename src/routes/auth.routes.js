@@ -32,4 +32,17 @@ router.post(
 // GET /api/auth/me
 router.get('/me', verifyToken, authController.getMe);
 
+// PATCH /api/auth/profile
+router.patch(
+  '/profile',
+  verifyToken,
+  [
+    body('name').optional().trim().notEmpty().withMessage('Name cannot be empty'),
+    body('email').optional().isEmail().withMessage('Valid email is required').normalizeEmail(),
+    body('bio').optional().trim().isLength({ max: 500 }).withMessage('Bio cannot exceed 500 characters'),
+  ],
+  validate,
+  authController.updateProfile
+);
+
 module.exports = router;

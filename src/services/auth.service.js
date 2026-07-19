@@ -64,6 +64,7 @@ const updateProfile = async (userId, data) => {
     user.email = data.email;
   }
   if (data.bio !== undefined) user.bio = data.bio;
+  if (data.avatarUrl !== undefined) user.avatarUrl = data.avatarUrl;
 
   await user.save();
   return formatUser(user);

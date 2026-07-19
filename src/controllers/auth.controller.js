@@ -32,8 +32,8 @@ const getMe = async (req, res, next) => {
 
 const updateProfile = async (req, res, next) => {
   try {
-    const { name, email, bio } = req.body;
-    const user = await authService.updateProfile(req.user._id, { name, email, bio });
+    const { name, email, bio, avatarUrl } = req.body;
+    const user = await authService.updateProfile(req.user._id, { name, email, bio, avatarUrl });
     return success(res, user, 'Profile updated successfully');
   } catch (err) {
     next(err);

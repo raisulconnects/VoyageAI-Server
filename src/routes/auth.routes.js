@@ -40,6 +40,7 @@ router.patch(
     body('name').optional().trim().notEmpty().withMessage('Name cannot be empty'),
     body('email').optional().isEmail().withMessage('Valid email is required').normalizeEmail(),
     body('bio').optional().trim().isLength({ max: 500 }).withMessage('Bio cannot exceed 500 characters'),
+    body('avatarUrl').optional().isString().withMessage('Avatar URL must be a string'),
   ],
   validate,
   authController.updateProfile

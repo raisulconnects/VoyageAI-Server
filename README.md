@@ -1,4 +1,4 @@
-# VoyageAI API
+# VoyageAI - Backend
 
 RESTful backend for the VoyageAI travel planning platform — built with **Node.js**, **Express**, **MongoDB/Mongoose**, and **Google Gemini AI**.
 

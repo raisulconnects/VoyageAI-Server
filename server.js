@@ -16,9 +16,6 @@ const dashboardRoutes = require('./src/routes/dashboard.routes');
 const userRoutes = require('./src/routes/user.routes');
 const aiRoutes = require('./src/routes/ai.routes');
 
-// Connect to database
-connectDB();
-
 const app = express();
 
 // ─── Security Middleware ─────────────────────────────────────────────────────
@@ -78,10 +75,15 @@ app.use((req, res) => {
 // ─── Global Error Handler ────────────────────────────────────────────────────
 app.use(errorHandler);
 
-// ─── Start Server ────────────────────────────────────────────────────────────
-const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
-  console.log(`🚀 VoyageAI server running on port ${PORT} [${process.env.NODE_ENV || 'development'}]`);
-});
+// ─── Database Connection ─────────────────────────────────────────────────────
+connectDB();
+
+// ─── Start Server (local only; Vercel uses module.exports) ──────────────────
+if (require.main === module || process.env.NODE_ENV !== 'production') {
+  const PORT = process.env.PORT || 5000;
+  app.listen(PORT, () => {
+    console.log(`🚀 VoyageAI server running on port ${PORT} [${process.env.NODE_ENV || 'development'}]`);
+  });
+}
 
 module.exports = app;

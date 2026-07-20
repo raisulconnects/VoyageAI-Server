@@ -1,6 +1,58 @@
 const { getGeminiClient } = require('../config/gemini');
 const ApiError = require('../utils/ApiError');
 
+const AI_MODELS = [
+  'gemini-3.5-flash',
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-lite',
+];
+
+const isOverloadError = (err) => {
+  const msg = err.message || '';
+  return msg.includes('429') || msg.includes('503') || msg.includes('Resource has been exhausted');
+};
+
+const generateWithFallback = async (modelFn) => {
+  const genAI = getGeminiClient();
+
+  for (const modelName of AI_MODELS) {
+    try {
+      const model = genAI.getGenerativeModel({ model: modelName });
+      return await modelFn(model);
+    } catch (err) {
+      lastError = err;
+      if (!isOverloadError(err)) throw err;
+      console.warn(`Model ${modelName} unavailable, trying next...`);
+    }
+  }
+
+  throw ApiError.serviceUnavailable(
+    'All AI models are currently at capacity. Please try again in a few minutes.',
+  );
+};
+
+const generateWithFallbackChat = async (modelFn) => {
+  const genAI = getGeminiClient();
+
+  for (const modelName of AI_MODELS) {
+    try {
+      const model = genAI.getGenerativeModel({
+        model: modelName,
+        systemInstruction: CHAT_SYSTEM_PROMPT,
+      });
+      return await modelFn(model);
+    } catch (err) {
+      lastError = err;
+      if (!isOverloadError(err)) throw err;
+      console.warn(`Model ${modelName} unavailable, trying next...`);
+    }
+  }
+
+  throw ApiError.serviceUnavailable(
+    'All AI models are currently at capacity. Please try again in a few minutes.',
+  );
+};
+
 const ITINERARY_SYSTEM_PROMPT = `You are VoyageAI, an expert travel planner. 
 When asked to plan a trip, respond ONLY with a valid JSON object in this exact format — no markdown, no explanations, just raw JSON:
 {
@@ -35,13 +87,7 @@ Apply the requested changes and return ONLY the updated JSON object in this exac
 }
 Keep the structure intact. If the user asks to add a day, append it. If they ask to remove, remove it. If they ask to modify, update the relevant day/activities.`;
 
-/**
- * Generate a full trip itinerary using Gemini.
- */
 const generateItinerary = async ({ destination, duration, budget, travelStyle, specialRequests }) => {
-  const genAI = getGeminiClient();
-  const model = genAI.getGenerativeModel({ model: 'gemini-3.5-flash' });
-
   const prompt = `${ITINERARY_SYSTEM_PROMPT}
 
 Plan a ${duration}-day trip to ${destination}.
@@ -51,64 +97,47 @@ Special Requests: ${specialRequests || 'None'}
 
 Respond ONLY with the JSON object. No extra text.`;
 
-  try {
-    const result = await model.generateContent(prompt);
-    const text = result.response.text().trim();
+  return generateWithFallback(async (model) => {
+    try {
+      const result = await model.generateContent(prompt);
+      const text = result.response.text().trim();
 
-    // Strip markdown code fences if Gemini wraps in them
-    const cleaned = text.replace(/^```(?:json)?\n?/, '').replace(/\n?```$/, '').trim();
-    const parsed = JSON.parse(cleaned);
+      const cleaned = text.replace(/^```(?:json)?\n?/, '').replace(/\n?```$/, '').trim();
+      const parsed = JSON.parse(cleaned);
 
-    if (!parsed.title || !Array.isArray(parsed.days)) {
-      throw new Error('Invalid itinerary structure from AI');
+      if (!parsed.title || !Array.isArray(parsed.days)) {
+        throw new Error('Invalid itinerary structure from AI');
+      }
+
+      return parsed;
+    } catch (err) {
+      if (err instanceof SyntaxError) {
+        throw ApiError.internal('AI returned an unexpected response format. Please try again.');
+      }
+      throw err;
     }
-
-    return parsed;
-  } catch (err) {
-    if (err instanceof SyntaxError) {
-      throw ApiError.internal('AI returned an unexpected response format. Please try again.');
-    }
-    throw ApiError.internal(`AI service error: ${err.message}`);
-  }
+  });
 };
 
-/**
- * Multi-turn travel chat using Gemini.
- * history: Array of { role: 'user' | 'model', content: string }
- */
 const chatWithAI = async ({ message, history = [] }) => {
-  const genAI = getGeminiClient();
-  const model = genAI.getGenerativeModel({
-    model: 'gemini-3.5-flash',
-    systemInstruction: CHAT_SYSTEM_PROMPT,
-  });
-
-  // Build Gemini history format
   const geminiHistory = history.map((h) => ({
     role: h.role === 'model' || h.role === 'assistant' ? 'model' : 'user',
     parts: [{ text: h.content }],
   }));
 
-  const chat = model.startChat({ history: geminiHistory });
-
-  try {
-    const result = await chat.sendMessage(message);
-    const reply = result.response.text().trim();
-    return { reply };
-  } catch (err) {
-    throw ApiError.internal(`AI chat error: ${err.message}`);
-  }
+  return generateWithFallbackChat(async (model) => {
+    try {
+      const chat = model.startChat({ history: geminiHistory });
+      const result = await chat.sendMessage(message);
+      const reply = result.response.text().trim();
+      return { reply };
+    } catch (err) {
+      throw err;
+    }
+  });
 };
 
-/**
- * Refine an existing itinerary based on user instructions.
- * itinerary: The current itinerary JSON object
- * instructions: User's modification request
- */
 const refineItinerary = async ({ itinerary, instructions }) => {
-  const genAI = getGeminiClient();
-  const model = genAI.getGenerativeModel({ model: 'gemini-3.5-flash' });
-
   const prompt = `${REFINE_SYSTEM_PROMPT}
 
 Current itinerary:
@@ -118,24 +147,26 @@ User instructions: ${instructions}
 
 Respond ONLY with the updated JSON object. No extra text.`;
 
-  try {
-    const result = await model.generateContent(prompt);
-    const text = result.response.text().trim();
+  return generateWithFallback(async (model) => {
+    try {
+      const result = await model.generateContent(prompt);
+      const text = result.response.text().trim();
 
-    const cleaned = text.replace(/^```(?:json)?\n?/, '').replace(/\n?```$/, '').trim();
-    const parsed = JSON.parse(cleaned);
+      const cleaned = text.replace(/^```(?:json)?\n?/, '').replace(/\n?```$/, '').trim();
+      const parsed = JSON.parse(cleaned);
 
-    if (!parsed.title || !Array.isArray(parsed.days)) {
-      throw new Error('Invalid itinerary structure from AI');
+      if (!parsed.title || !Array.isArray(parsed.days)) {
+        throw new Error('Invalid itinerary structure from AI');
+      }
+
+      return parsed;
+    } catch (err) {
+      if (err instanceof SyntaxError) {
+        throw ApiError.internal('AI returned an unexpected response format. Please try again.');
+      }
+      throw err;
     }
-
-    return parsed;
-  } catch (err) {
-    if (err instanceof SyntaxError) {
-      throw ApiError.internal('AI returned an unexpected response format. Please try again.');
-    }
-    throw ApiError.internal(`AI service error: ${err.message}`);
-  }
+  });
 };
 
 module.exports = { generateItinerary, refineItinerary, chatWithAI };

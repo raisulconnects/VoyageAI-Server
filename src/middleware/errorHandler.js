@@ -26,13 +26,20 @@ const errorHandler = (err, req, res, next) => {
     message = 'Invalid resource ID';
   }
 
+  // Database connection lost after startup
+  if (/^Mongo(ose)?(ServerSelection|Network|NetworkTimeout|NotConnected)Error$/.test(err.name)) {
+    statusCode = 503;
+    message = "We can't reach the database right now. Please try again in a moment.";
+  }
+
   // Don't leak internal errors in production
   if (statusCode === 500 && process.env.NODE_ENV === 'production') {
     message = 'Internal server error';
   }
 
-  if (process.env.NODE_ENV !== 'production') {
-    console.error(`[ERROR] ${err.stack}`);
+  // Production logs server faults only. Never log req.body: it can hold passwords.
+  if (statusCode >= 500 || process.env.NODE_ENV !== 'production') {
+    console.error(`[ERROR] ${req.method} ${req.path} ${err.stack}`);
   }
 
   return res.status(statusCode).json({

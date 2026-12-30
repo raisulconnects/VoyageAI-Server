@@ -1,14 +1,20 @@
 const Destination = require('../models/Destination');
 const ApiError = require('../utils/ApiError');
 
-const getAllDestinations = async ({ search, category, page = 1, limit = 12 }) => {
+const MAX_LIMIT = 100;
+
+const getAllDestinations = async ({ search, category, ...paging }) => {
+  const page = Math.max(1, Math.floor(Number(paging.page)) || 1);
+  const limit = Math.min(MAX_LIMIT, Math.max(1, Math.floor(Number(paging.limit)) || 12));
   const query = {};
 
   if (search) {
+    // Match what was typed, not a search pattern
+    const text = String(search).slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     query.$or = [
-      { name: { $regex: search, $options: 'i' } },
-      { country: { $regex: search, $options: 'i' } },
-      { description: { $regex: search, $options: 'i' } },
+      { name: { $regex: text, $options: 'i' } },
+      { country: { $regex: text, $options: 'i' } },
+      { description: { $regex: text, $options: 'i' } },
     ];
   }
 
@@ -16,20 +22,20 @@ const getAllDestinations = async ({ search, category, page = 1, limit = 12 }) =>
     query.category = category;
   }
 
-  const skip = (Number(page) - 1) * Number(limit);
+  const skip = (page - 1) * limit;
   const total = await Destination.countDocuments(query);
   const destinations = await Destination.find(query)
     .sort({ rating: -1 })
     .skip(skip)
-    .limit(Number(limit));
+    .limit(limit);
 
   return {
     destinations,
     pagination: {
       total,
-      page: Number(page),
-      limit: Number(limit),
-      totalPages: Math.ceil(total / Number(limit)),
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
     },
   };
 };

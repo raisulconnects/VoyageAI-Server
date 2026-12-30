@@ -1,6 +1,9 @@
 const Trip = require('../models/Trip');
 const ApiError = require('../utils/ApiError');
 
+// The owner comes from the session, never from the request body
+const withoutOwner = ({ user, _id, ...data }) => data;
+
 const getAllTrips = async (userId, { status } = {}) => {
   const query = { user: userId };
   if (status) {
@@ -14,7 +17,7 @@ const getSavedTrips = async (userId) => {
 };
 
 const createTrip = async (userId, data) => {
-  const trip = await Trip.create({ user: userId, ...data });
+  const trip = await Trip.create({ ...withoutOwner(data), user: userId });
   return trip;
 };
 
@@ -27,7 +30,7 @@ const getTripById = async (userId, tripId) => {
 const updateTrip = async (userId, tripId, data) => {
   const trip = await Trip.findOneAndUpdate(
     { _id: tripId, user: userId },
-    { $set: data },
+    { $set: withoutOwner(data) },
     { new: true, runValidators: true }
   );
   if (!trip) throw ApiError.notFound('Trip not found');

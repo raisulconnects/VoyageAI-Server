@@ -25,7 +25,7 @@ RESTful backend for the VoyageAI travel planning platform — built with **Node.
 - Dashboard stats (global + per-user)
 - Avatar/profile management
 - Rate limiting, input validation, and security headers
-- Model fallback — auto-switches Gemini models on overload (503/429)
+- Model fallback — switches Gemini models when one is slow, overloaded or unavailable
 
 ## API Endpoints
 
@@ -100,6 +100,7 @@ Create a `.env` file in the project root (see `.env.example`):
 | `GEMINI_API_KEY` | **Yes** | — | Google Gemini API key |
 | `CLIENT_URL` | In production | `http://localhost:3000` | Frontend origin for CORS. Must match exactly, with no trailing slash |
 | `NODE_ENV` | In production | `development` | Set to `production` when deployed, so login cookies work between the two sites |
+| `TRUST_PROXY` | No | — | Set to `1` only if you host behind one proxy other than Vercel, so rate limits count each visitor |
 
 ## Getting Started
 
@@ -122,7 +123,7 @@ npm run dev
 
 With the port from `.env.example`, the API runs at `http://localhost:5001`. Check it at [http://localhost:5001/api/health](http://localhost:5001/api/health).
 
-Then start the [VoyageAI Client](https://github.com/raisulconnects/VoyageAI-Client). MongoDB must be running before you start the server.
+Then start the [VoyageAI Client](https://github.com/raisulconnects/VoyageAI-Client). If MongoDB is down, the API answers with a 503 and reconnects on a later request.
 
 No MongoDB yet? With Docker, run this and set `MONGO_URI=mongodb://localhost:27017/voyageai`:
 
@@ -168,20 +169,28 @@ Everything requires authentication except register, login, logout, the health ch
 
 ## Rate Limits
 
-Limits are per IP address, over 15 minutes:
+Over 15 minutes:
 
-- All routes: 100 requests
-- `/api/auth/*`: 20 requests
+- All routes except the health check: 600 requests per IP address
+- Login and register together: 20 requests per IP address
+- `/api/ai/*`: 30 requests per user
+- Profile updates: 20 requests per user
+
+Counts are kept in memory, so on Vercel each running copy of the server counts separately. Exact limits would need a shared store such as Redis.
+
+Counting per visitor on Vercel relies on the `VERCEL` variable. Newer projects have it by default; on older ones, turn on "system environment variables" in the project settings.
 
 ## AI Model Fallback
 
-When a Gemini model returns a 503 (overloaded) or 429 (rate limited), the server automatically tries the next available model:
+Each Gemini model gets a time limit. If one is too slow, overloaded, retired or returns a broken plan, the server tries the next:
 
-1. `gemini-3.5-flash` (best quality)
-2. `gemini-2.5-flash`
-3. `gemini-2.5-flash-lite` (budget)
+1. `gemini-3.5-flash-lite` (18 seconds)
+2. `gemini-2.5-flash-lite` (12 seconds)
+3. `gemini-3.6-flash` (whatever is left of 58 seconds in total)
 
-If all models are exhausted, the API returns a user-friendly 503 message.
+A bad request or a rejected API key (400, 401 or 403) stops straight away. If every model fails, the API returns a 503 with a friendly message.
+
+The list is at the top of `src/services/ai.service.js`. Google retires models, so check its [deprecations page](https://ai.google.dev/gemini-api/docs/deprecations) now and then.
 
 ## Scripts
 

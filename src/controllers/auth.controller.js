@@ -35,7 +35,9 @@ const login = async (req, res, next) => {
 
 const logout = async (req, res, next) => {
   try {
-    res.clearCookie('token', { path: '/' });
+    // Same options as when it was set, or browsers ignore the request when the API is on another site
+    const { maxAge, ...options } = cookieOptions;
+    res.clearCookie('token', options);
     return success(res, null, 'Logged out successfully');
   } catch (err) {
     next(err);

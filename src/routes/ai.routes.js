@@ -1,5 +1,6 @@
 const express = require('express');
 const { body } = require('express-validator');
+const rateLimit = require('express-rate-limit');
 const aiController = require('../controllers/ai.controller');
 const { verifyToken } = require('../middleware/auth');
 const validate = require('../middleware/validate');
@@ -7,6 +8,18 @@ const validate = require('../middleware/validate');
 const router = express.Router();
 
 router.use(verifyToken);
+
+// Every AI call costs money — 30 per 15 minutes per user
+router.use(
+  rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 30,
+    keyGenerator: (req) => req.user.id,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { success: false, error: "You've used the AI a lot in the last 15 minutes. Please try again shortly." },
+  })
+);
 
 // POST /api/ai/plan
 router.post(
